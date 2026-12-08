@@ -6,13 +6,13 @@ from unittest.mock import patch
 import pytest
 from fastapi import Response
 from fastapi.testclient import TestClient
-from itsdangerous import URLSafeSerializer
+from itsdangerous import URLSafeTimedSerializer
 from starlette.requests import Request
 
 
 def _make_session_cookie(*, secret: str, email: str) -> str:
-    s = URLSafeSerializer(secret_key=secret, salt="xrayradar-session")
-    return s.dumps({"email": email, "ts": 0})
+    from xrayradar_server import auth as _auth
+    return URLSafeTimedSerializer(secret, salt=_auth._ADMIN_SESSION_SALT).dumps({"email": email})
 
 
 @pytest.fixture()
@@ -131,8 +131,8 @@ def test_github_callback_not_configured_after_state_check(app_and_client, monkey
     _, client = app_and_client
     monkeypatch.setenv("XRAYRADAR_SESSION_SECRET", "secret")
 
-    s = URLSafeSerializer(secret_key="secret", salt="xrayradar-session")
-    state_cookie = s.dumps({"state": "state123", "ts": 0})
+    from xrayradar_server import auth as _auth
+    state_cookie = URLSafeTimedSerializer("secret", salt=_auth._OAUTH_STATE_SALT).dumps({"state": "state123"})
     client.cookies.set("xrayradar_oauth_state", state_cookie)
 
     monkeypatch.setenv("XRAYRADAR_GITHUB_CLIENT_ID", "cid")
@@ -152,8 +152,8 @@ def test_github_callback_token_exchange_failed(app_and_client, monkeypatch):
     monkeypatch.setenv("XRAYRADAR_GITHUB_REDIRECT_URI",
                        "http://localhost/auth/github/callback")
 
-    s = URLSafeSerializer(secret_key="secret", salt="xrayradar-session")
-    state_cookie = s.dumps({"state": "state123", "ts": 0})
+    from xrayradar_server import auth as _auth
+    state_cookie = URLSafeTimedSerializer("secret", salt=_auth._OAUTH_STATE_SALT).dumps({"state": "state123"})
     client.cookies.set("xrayradar_oauth_state", state_cookie)
 
     class _Resp:
@@ -191,8 +191,8 @@ def test_github_callback_missing_access_token(app_and_client, monkeypatch):
     monkeypatch.setenv("XRAYRADAR_GITHUB_REDIRECT_URI",
                        "http://localhost/auth/github/callback")
 
-    s = URLSafeSerializer(secret_key="secret", salt="xrayradar-session")
-    state_cookie = s.dumps({"state": "state123", "ts": 0})
+    from xrayradar_server import auth as _auth
+    state_cookie = URLSafeTimedSerializer("secret", salt=_auth._OAUTH_STATE_SALT).dumps({"state": "state123"})
     client.cookies.set("xrayradar_oauth_state", state_cookie)
 
     class _Resp:
@@ -230,8 +230,8 @@ def test_github_callback_emails_fetch_failed(app_and_client, monkeypatch):
     monkeypatch.setenv("XRAYRADAR_GITHUB_REDIRECT_URI",
                        "http://localhost/auth/github/callback")
 
-    s = URLSafeSerializer(secret_key="secret", salt="xrayradar-session")
-    state_cookie = s.dumps({"state": "state123", "ts": 0})
+    from xrayradar_server import auth as _auth
+    state_cookie = URLSafeTimedSerializer("secret", salt=_auth._OAUTH_STATE_SALT).dumps({"state": "state123"})
     client.cookies.set("xrayradar_oauth_state", state_cookie)
 
     class _Resp:
@@ -273,8 +273,8 @@ def test_github_callback_no_verified_email(app_and_client, monkeypatch):
     monkeypatch.setenv("XRAYRADAR_GITHUB_REDIRECT_URI",
                        "http://localhost/auth/github/callback")
 
-    s = URLSafeSerializer(secret_key="secret", salt="xrayradar-session")
-    state_cookie = s.dumps({"state": "state123", "ts": 0})
+    from xrayradar_server import auth as _auth
+    state_cookie = URLSafeTimedSerializer("secret", salt=_auth._OAUTH_STATE_SALT).dumps({"state": "state123"})
     client.cookies.set("xrayradar_oauth_state", state_cookie)
 
     class _Resp:
@@ -316,8 +316,8 @@ def test_github_callback_email_not_allowed(app_and_client, monkeypatch):
     monkeypatch.setenv("XRAYRADAR_GITHUB_REDIRECT_URI",
                        "http://localhost/auth/github/callback")
 
-    s = URLSafeSerializer(secret_key="secret", salt="xrayradar-session")
-    state_cookie = s.dumps({"state": "state123", "ts": 0})
+    from xrayradar_server import auth as _auth
+    state_cookie = URLSafeTimedSerializer("secret", salt=_auth._OAUTH_STATE_SALT).dumps({"state": "state123"})
     client.cookies.set("xrayradar_oauth_state", state_cookie)
 
     class _Resp:
@@ -348,7 +348,7 @@ def test_github_callback_email_not_allowed(app_and_client, monkeypatch):
 
     r = client.get("/auth/github/callback?code=code123&state=state123")
     assert r.status_code == 403
-    assert "Not allowed" in r.text
+    assert "not an admin" in r.text
 
 
 def test_session_cookie_bad_signature_is_not_admin(app_and_client, monkeypatch):
@@ -364,10 +364,10 @@ def test_session_cookie_bad_signature_is_not_admin(app_and_client, monkeypatch):
 def test_session_secret_missing_raises(monkeypatch):
     monkeypatch.delenv("XRAYRADAR_SESSION_SECRET", raising=False)
 
-    from xrayradar_server.auth import get_session_serializer
+    from xrayradar_server.auth import make_user_session_cookie
 
     with pytest.raises(RuntimeError):
-        get_session_serializer()
+        make_user_session_cookie(email="a@example.com", password_hash="x")
 
 
 def test_github_login_not_configured(app_and_client, monkeypatch):
@@ -402,8 +402,8 @@ def test_github_callback_selects_verified_email_when_no_primary_verified(app_and
     monkeypatch.setenv("XRAYRADAR_GITHUB_REDIRECT_URI",
                        "http://localhost/auth/github/callback")
 
-    s = URLSafeSerializer(secret_key="secret", salt="xrayradar-session")
-    state_cookie = s.dumps({"state": "state123", "ts": 0})
+    from xrayradar_server import auth as _auth
+    state_cookie = URLSafeTimedSerializer("secret", salt=_auth._OAUTH_STATE_SALT).dumps({"state": "state123"})
     client.cookies.set("xrayradar_oauth_state", state_cookie)
 
     class _Resp:
@@ -466,8 +466,8 @@ def test_github_callback_state_mismatch(app_and_client, monkeypatch):
     _, client = app_and_client
     monkeypatch.setenv("XRAYRADAR_SESSION_SECRET", "secret")
 
-    s = URLSafeSerializer(secret_key="secret", salt="xrayradar-session")
-    state_cookie = s.dumps({"state": "expected", "ts": 0})
+    from xrayradar_server import auth as _auth
+    state_cookie = URLSafeTimedSerializer("secret", salt=_auth._OAUTH_STATE_SALT).dumps({"state": "expected"})
     client.cookies.set("xrayradar_oauth_state", state_cookie)
 
     r = client.get("/auth/github/callback?code=c&state=wrong")
@@ -483,8 +483,8 @@ def test_github_callback_happy_path_sets_session_cookie(app_and_client, monkeypa
     monkeypatch.setenv("XRAYRADAR_GITHUB_REDIRECT_URI",
                        "http://localhost/auth/github/callback")
 
-    s = URLSafeSerializer(secret_key="secret", salt="xrayradar-session")
-    state_cookie = s.dumps({"state": "state123", "ts": 0})
+    from xrayradar_server import auth as _auth
+    state_cookie = URLSafeTimedSerializer("secret", salt=_auth._OAUTH_STATE_SALT).dumps({"state": "state123"})
     client.cookies.set("xrayradar_oauth_state", state_cookie)
 
     class _Resp:

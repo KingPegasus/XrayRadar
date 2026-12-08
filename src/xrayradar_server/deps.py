@@ -5,8 +5,9 @@ from sqlalchemy.orm import Session
 from .auth import (
     forbidden,
     get_session_email,
-    get_user_session_email,
+    load_user_session,
     parse_admin_allowlist,
+    password_version,
     unauthorized,
 )
 from .db import get_db
@@ -23,15 +24,23 @@ def _is_session_admin(request: Request) -> bool:
     return bool(allowlist) and email in allowlist
 
 
+def _session_user(request: Request, db: Session) -> User | None:
+    """User for a valid session cookie. Sessions issued before the user's last
+    password change/reset no longer match and are rejected."""
+    session = load_user_session(request)
+    if session is None:
+        return None
+    row = db.execute(select(User).where(User.email == session["email"])).scalars().first()
+    if row is None or session["pv"] != password_version(row.password_hash):
+        return None
+    return row
+
+
 def require_user(
     request: Request,
     db: Session = Depends(get_db),
 ) -> User:
-    email = get_user_session_email(request)
-    if not email:
-        raise unauthorized("Not logged in")
-    q = select(User).where(User.email == email)
-    row = db.execute(q).scalars().first()
+    row = _session_user(request, db)
     if row is None:
         raise unauthorized("Not logged in")
     return row
@@ -42,12 +51,7 @@ def get_optional_user(
     db: Session = Depends(get_db),
 ) -> User | None:
     """Return current user if logged in, else None. Does not raise 401."""
-    email = get_user_session_email(request)
-    if not email:
-        return None
-    q = select(User).where(User.email == email)
-    row = db.execute(q).scalars().first()
-    return row
+    return _session_user(request, db)
 
 
 def require_verified_user(user: User = Depends(require_user)) -> User:

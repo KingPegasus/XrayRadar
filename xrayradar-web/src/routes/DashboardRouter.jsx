@@ -1,13 +1,14 @@
-import { lazy, Suspense } from 'react'
+import { Suspense } from 'react'
+import { lazyNamed } from '../utils/lazyPage'
 
-const DashboardHome = lazy(() => import('../pages/DashboardHome').then((m) => ({ default: m.DashboardHome })))
-const ProjectsPage = lazy(() => import('../pages/ProjectsPage').then((m) => ({ default: m.ProjectsPage })))
-const TokensPage = lazy(() => import('../pages/TokensPage').then((m) => ({ default: m.TokensPage })))
-const TeamPage = lazy(() => import('../pages/TeamPage').then((m) => ({ default: m.TeamPage })))
-const SettingsPage = lazy(() => import('../pages/SettingsPage').then((m) => ({ default: m.SettingsPage })))
-const ProjectIssuesPage = lazy(() => import('../pages/ProjectIssuesPage').then((m) => ({ default: m.ProjectIssuesPage })))
-const IssueDetailPage = lazy(() => import('../pages/IssueDetailPage').then((m) => ({ default: m.IssueDetailPage })))
-const EventDetailPage = lazy(() => import('../pages/EventDetailPage').then((m) => ({ default: m.EventDetailPage })))
+const DashboardHome = lazyNamed(() => import('../pages/DashboardHome'), 'DashboardHome')
+const ProjectsPage = lazyNamed(() => import('../pages/ProjectsPage'), 'ProjectsPage')
+const TokensPage = lazyNamed(() => import('../pages/TokensPage'), 'TokensPage')
+const TeamPage = lazyNamed(() => import('../pages/TeamPage'), 'TeamPage')
+const SettingsPage = lazyNamed(() => import('../pages/SettingsPage'), 'SettingsPage')
+const ProjectIssuesPage = lazyNamed(() => import('../pages/ProjectIssuesPage'), 'ProjectIssuesPage')
+const IssueDetailPage = lazyNamed(() => import('../pages/IssueDetailPage'), 'IssueDetailPage')
+const EventDetailPage = lazyNamed(() => import('../pages/EventDetailPage'), 'EventDetailPage')
 
 export function DashboardRouter({ path, me }) {
   const fallback = null

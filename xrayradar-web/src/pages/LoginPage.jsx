@@ -1,6 +1,17 @@
 import { useState } from 'react'
 import { readErrorMessage, fetchMe } from '../utils/api'
 
+/**
+ * Only same-site paths are allowed after sign-in. "//host" and "/\host" are
+ * protocol-relative URLs that browsers resolve to another site (open redirect).
+ */
+export function safeReturnPath(returnTo) {
+  if (typeof returnTo !== 'string' || !returnTo.startsWith('/')) return '/dashboard'
+  // eslint-disable-next-line no-control-regex
+  if (returnTo.startsWith('//') || /[\u0000-\u001f\\]/.test(returnTo)) return '/dashboard'
+  return returnTo
+}
+
 export function LoginPage({ onLoggedIn, returnTo }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -36,7 +47,7 @@ export function LoginPage({ onLoggedIn, returnTo }) {
       const me = await fetchMe()
       if (me) {
         onLoggedIn(me)
-        window.location.href = (returnTo && returnTo.startsWith('/')) ? returnTo : '/dashboard'
+        window.location.href = safeReturnPath(returnTo)
       } else {
         setError('Failed to load user info after login')
       }
@@ -60,8 +71,9 @@ export function LoginPage({ onLoggedIn, returnTo }) {
 
           <form onSubmit={submit} className="pageForm">
             <div>
-              <label className="fieldLabel">Email</label>
+              <label className="fieldLabel" htmlFor="login-email">Email</label>
               <input
+                id="login-email"
                 className="fieldInput"
                 style={{ marginTop: 6 }}
                 value={email}
@@ -71,8 +83,9 @@ export function LoginPage({ onLoggedIn, returnTo }) {
               />
             </div>
             <div>
-              <label className="fieldLabel">Password</label>
+              <label className="fieldLabel" htmlFor="login-password">Password</label>
               <input
+                id="login-password"
                 className="fieldInput"
                 style={{ marginTop: 6 }}
                 value={password}

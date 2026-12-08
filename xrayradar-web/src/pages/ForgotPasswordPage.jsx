@@ -70,8 +70,9 @@ export function ForgotPasswordPage() {
 
           <form onSubmit={submit} className="pageForm">
             <div>
-              <label className="fieldLabel">Email</label>
+              <label className="fieldLabel" htmlFor="forgotpassword-email">Email</label>
               <input
+                id="forgotpassword-email"
                 className="fieldInput"
                 style={{ marginTop: 6 }}
                 value={email}

@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 from ...db import get_db
 from ...models import Event, Project, User
 from ...deps import require_user
-from ._helpers import user_accessible_project_ids_subq
+from ._helpers import user_event_visibility_filter
 from ...schemas import (
     DashboardStatsOut,
     DashboardTotalsOut,
@@ -35,8 +35,8 @@ def user_get_dashboard_stats(
     t_14d = now - timedelta(days=14)
     t_60d = now - timedelta(days=60)
 
-    user_projects = user_accessible_project_ids_subq(user.id)
-    base = Event.project_id.in_(user_projects) & (Event.level == "error")
+    # Respects per-environment restrictions on project memberships.
+    base = user_event_visibility_filter(db, user) & (Event.level == "error")
 
     def count_events(since):
         q = (
@@ -116,6 +116,7 @@ def user_get_dashboard_stats(
         latest = (
             db.execute(
                 select(Event.message)
+                .where(base)
                 .where(Event.project_id == proj_id)
                 .where(Event.fingerprint == fp)
                 .where(Event.timestamp >= t_30d)

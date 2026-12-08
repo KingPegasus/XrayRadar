@@ -60,23 +60,14 @@ def test_auth_verify_password_edge_cases():
         "pw", "pbkdf2_sha256$notint$salt$deadbeef") is False
 
 
-def test_auth_session_payload_shape():
-    from xrayradar_server import auth
-
-    payload = auth.session_payload_for_email("a@example.com")
-    assert payload["email"] == "a@example.com"
-    assert isinstance(payload["ts"], int)
-
-
 def test_require_user_unauthorized_when_user_row_missing(client_and_db, monkeypatch):
     client, _, _, _ = client_and_db
 
     monkeypatch.setenv("XRAYRADAR_SESSION_SECRET", "secret")
 
-    from xrayradar_server.auth import get_session_serializer
+    from xrayradar_server.auth import make_user_session_cookie
 
-    cookie = get_session_serializer().dumps(
-        {"email": "missing@example.com", "ts": 1})
+    cookie = make_user_session_cookie(email="missing@example.com", password_hash=None)
     client.cookies.set("xrayradar_user_session", cookie)
 
     r = client.get("/api/me")

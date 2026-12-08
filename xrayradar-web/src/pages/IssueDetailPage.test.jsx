@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { IssueDetailPage } from './IssueDetailPage'
 import * as api from '../utils/api'
@@ -50,8 +50,8 @@ describe('IssueDetailPage', () => {
     render(<IssueDetailPage projectId={1} fingerprint="abc123" />)
 
     await waitFor(() => {
-      expect(screen.getByText('Error 1')).toBeInTheDocument()
-      expect(screen.getByText('Error 2')).toBeInTheDocument()
+      expect(within(screen.getByRole('table', { name: 'Events' })).getByText('Error 1')).toBeInTheDocument()
+      expect(within(screen.getByRole('table', { name: 'Events' })).getByText('Error 2')).toBeInTheDocument()
     })
   })
 
@@ -79,8 +79,8 @@ describe('IssueDetailPage', () => {
     render(<IssueDetailPage projectId={1} fingerprint="abc123" />)
 
     await waitFor(() => {
-      expect(screen.getByText('Issue')).toBeInTheDocument()
-      expect(screen.getByText('E1')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { level: 1, name: 'E1' })).toBeInTheDocument()
+      expect(within(screen.getByRole('table', { name: 'Events' })).getByText('E1')).toBeInTheDocument()
     })
   })
 
@@ -96,8 +96,8 @@ describe('IssueDetailPage', () => {
     render(<IssueDetailPage projectId={1} fingerprint="abc123" />)
 
     await waitFor(() => {
-      expect(screen.getByText('Issue')).toBeInTheDocument()
-      expect(screen.getByText('E1')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { level: 1, name: 'E1' })).toBeInTheDocument()
+      expect(within(screen.getByRole('table', { name: 'Events' })).getByText('E1')).toBeInTheDocument()
     })
 
     // Should have logged warning but not crashed
@@ -144,10 +144,10 @@ describe('IssueDetailPage', () => {
     render(<IssueDetailPage projectId={1} fingerprint="abc123" />)
 
     await waitFor(() => {
-      expect(screen.getByText('Error 1')).toBeInTheDocument()
+      expect(within(screen.getByRole('table', { name: 'Events' })).getByText('Error 1')).toBeInTheDocument()
     })
 
-    const row = screen.getByText('Error 1').closest('tr')
+    const row = within(screen.getByRole('table', { name: 'Events' })).getByText('Error 1').closest('tr')
     await user.click(row)
 
     expect(navigation.navigate).toHaveBeenCalledWith('/dashboard/projects/1/issues/abc123/events/event1')
@@ -314,7 +314,6 @@ describe('IssueDetailPage', () => {
     render(<IssueDetailPage projectId={1} fingerprint="abc123" />)
 
     await waitFor(() => {
-      expect(screen.getByText(/First seen/i)).toBeInTheDocument()
       expect(screen.getByText(/Last seen/i)).toBeInTheDocument()
       // Use getAllByText since "Total: 2 event" appears multiple times
       const totalTexts = screen.getAllByText(/Total: 2 event/i)
@@ -415,7 +414,6 @@ describe('IssueDetailPage', () => {
     render(<IssueDetailPage projectId={1} fingerprint="abc123" />)
 
     await waitFor(() => {
-      expect(screen.getByText(/First seen/i)).toBeInTheDocument()
       expect(screen.getByText(/Last seen/i)).toBeInTheDocument()
     })
     // Should handle missing timestamp with Date.now() fallback (lines 41-43)
@@ -444,7 +442,6 @@ describe('IssueDetailPage', () => {
     render(<IssueDetailPage projectId={1} fingerprint="abc123" />)
 
     await waitFor(() => {
-      expect(screen.getByText(/First seen/i)).toBeInTheDocument()
       expect(screen.getByText(/Last seen/i)).toBeInTheDocument()
     })
   })

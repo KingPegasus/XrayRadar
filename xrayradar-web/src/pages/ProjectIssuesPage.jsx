@@ -1,9 +1,17 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { fetchJson, bulkUpdateIssueStatus } from '../utils/api'
 import { navigate } from '../utils/navigation'
 import { EventFrequencyChart } from '../components/EventFrequencyChart'
 import { ProjectSettingsModal } from '../components/ProjectSettingsModal'
 import { IssueStatusBadge } from '../components/IssueStatusBadge'
+import { ProjectDsn } from '../components/ProjectDsn'
+
+function initialEnvironment(projectId) {
+  const params = new URLSearchParams(window.location.search || '')
+  const envFromUrl = (params.get('environment') || '').trim()
+  const envFromStorage = (localStorage.getItem(`project:${projectId}:environment`) || '').trim()
+  return envFromUrl || envFromStorage || null
+}
 
 export function ProjectIssuesPage({ projectId, me }) {
   const [projectName, setProjectName] = useState(null)
@@ -12,18 +20,18 @@ export function ProjectIssuesPage({ projectId, me }) {
   const [error, setError] = useState('')
   const [eventFrequencyData, setEventFrequencyData] = useState(null)
   const [statusFilter, setStatusFilter] = useState('all')
-  const [environmentFilter, setEnvironmentFilter] = useState(null)
+  // Read synchronously so the first fetch already uses the filter from the URL.
+  const [environmentFilter, setEnvironmentFilter] = useState(() => initialEnvironment(projectId))
   const [environmentOptions, setEnvironmentOptions] = useState([])
   const [selectedFingerprints, setSelectedFingerprints] = useState(new Set())
   const [bulkActionLoading, setBulkActionLoading] = useState(false)
+  const [issuesLoaded, setIssuesLoaded] = useState(false)
+  // Only the latest request may update state; slower stale replies are dropped.
+  const issuesReq = useRef(0)
+  const freqReq = useRef(0)
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search || '')
-    const envFromUrl = (params.get('environment') || '').trim()
-    const storageKey = `project:${projectId}:environment`
-    const envFromStorage = (localStorage.getItem(storageKey) || '').trim()
-    const initial = envFromUrl || envFromStorage || ''
-    setEnvironmentFilter(initial || null)
+    setEnvironmentFilter(initialEnvironment(projectId))
   }, [projectId])
 
   useEffect(() => {
@@ -47,9 +55,14 @@ export function ProjectIssuesPage({ projectId, me }) {
     if (statusFilter !== 'all') params.set('status', statusFilter)
     if (environmentFilter) params.set('environment', environmentFilter)
     const url = `/api/user/projects/${projectId}/issues${params.toString() ? `?${params.toString()}` : ''}`
+    const req = ++issuesReq.current
     Promise.resolve(fetchJson(url))
-      .then((rows) => setIssues(Array.isArray(rows) ? rows : []))
-      .catch((e) => setError(e.message || 'Failed to load issues'))
+      .then((rows) => {
+        if (req !== issuesReq.current) return
+        setIssues(Array.isArray(rows) ? rows : [])
+        setIssuesLoaded(true)
+      })
+      .catch((e) => { if (req === issuesReq.current) setError(e.message || 'Failed to load issues') })
   }
 
   useEffect(() => {
@@ -66,8 +79,9 @@ export function ProjectIssuesPage({ projectId, me }) {
     loadIssues()
     const params = new URLSearchParams()
     if (environmentFilter) params.set('environment', environmentFilter)
+    const req = ++freqReq.current
     Promise.resolve(fetchJson(`/api/user/projects/${projectId}/events/frequency${params.toString() ? `?${params.toString()}` : ''}`))
-      .then((data) => setEventFrequencyData(data))
+      .then((data) => { if (req === freqReq.current) setEventFrequencyData(data) })
       .catch((e) => {
         console.warn('Failed to load event frequency:', e)
       })
@@ -80,6 +94,8 @@ export function ProjectIssuesPage({ projectId, me }) {
   }, [projectId])
 
   const eventFrequency = useMemo(() => {
+    // No chart until data arrives, so loading or a failed request never reads as "no events".
+    if (!eventFrequencyData) return null
     // Use UTC dates to match backend (which returns UTC dates)
     const now = new Date()
     const todayUTC = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
@@ -99,6 +115,11 @@ export function ProjectIssuesPage({ projectId, me }) {
     const maxCount = counts.length > 0 ? Math.max(...counts) : 1
     return { data: sorted, maxCount, total: eventFrequencyData?.total || 0 }
   }, [eventFrequencyData])
+
+  const openIssue = (fingerprint) => {
+    const envQ = environmentFilter ? `?environment=${encodeURIComponent(environmentFilter)}` : ''
+    navigate(`/dashboard/projects/${projectId}/issues/${fingerprint}${envQ}`)
+  }
 
   const handleSelectAll = (e) => {
     if (e.target.checked) {
@@ -140,6 +161,7 @@ export function ProjectIssuesPage({ projectId, me }) {
           <p className="pageSubtitle">
             Issues are grouped by fingerprint.
           </p>
+          <ProjectDsn projectId={projectId} />
         </div>
         <div className="pageActions" style={{ marginTop: 0 }}>
           {isOwner && (
@@ -166,9 +188,9 @@ export function ProjectIssuesPage({ projectId, me }) {
       <EventFrequencyChart eventFrequency={eventFrequency} />
 
       <section className="pageSection">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, gap: 12, flexWrap: 'wrap' }}>
           <h2 className="pageSectionTitle" style={{ margin: 0 }}>Issues</h2>
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
             <label htmlFor="environment-filter" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               Environment:
               <select
@@ -249,8 +271,8 @@ export function ProjectIssuesPage({ projectId, me }) {
           </div>
         )}
 
-        <div className="pageCard" style={{ padding: 0, overflow: 'hidden' }}>
-          <table className="pageTable">
+        <div className="pageCard pageTableScroll" style={{ padding: 0 }}>
+          <table className="pageTable" aria-label="Issues">
             <thead>
               <tr>
                 <th style={{ width: 40 }}>
@@ -258,6 +280,8 @@ export function ProjectIssuesPage({ projectId, me }) {
                     type="checkbox"
                     checked={issues.length > 0 && selectedFingerprints.size === issues.length}
                     onChange={handleSelectAll}
+                    disabled={issues.length === 0}
+                    aria-label="Select all issues"
                   />
                 </th>
                 <th>Status</th>
@@ -273,11 +297,16 @@ export function ProjectIssuesPage({ projectId, me }) {
                 <tr
                   key={it.fingerprint}
                   style={{ cursor: 'pointer' }}
+                  tabIndex={0}
+                  aria-label={`Open issue: ${it.message || it.fingerprint}`}
                   onClick={(e) => {
                     // Don't navigate if clicking checkbox
-                    if (e.target.type !== 'checkbox') {
-                      const envQ = environmentFilter ? `?environment=${encodeURIComponent(environmentFilter)}` : ''
-                      navigate(`/dashboard/projects/${projectId}/issues/${it.fingerprint}${envQ}`)
+                    if (e.target.type !== 'checkbox') openIssue(it.fingerprint)
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) {
+                      e.preventDefault()
+                      openIssue(it.fingerprint)
                     }
                   }}
                 >
@@ -287,6 +316,7 @@ export function ProjectIssuesPage({ projectId, me }) {
                       checked={selectedFingerprints.has(it.fingerprint)}
                       onChange={(e) => handleSelectIssue(it.fingerprint, e.target.checked)}
                       onClick={(e) => e.stopPropagation()}
+                      aria-label={`Select issue: ${it.message || it.fingerprint}`}
                     />
                   </td>
                   <td onClick={(e) => e.stopPropagation()}>
@@ -296,8 +326,7 @@ export function ProjectIssuesPage({ projectId, me }) {
                       reopened={it.reopened}
                       onClick={(e) => {
                         e.stopPropagation()
-                        const envQ = environmentFilter ? `?environment=${encodeURIComponent(environmentFilter)}` : ''
-                        navigate(`/dashboard/projects/${projectId}/issues/${it.fingerprint}${envQ}`)
+                        openIssue(it.fingerprint)
                       }}
                     />
                   </td>
@@ -308,6 +337,15 @@ export function ProjectIssuesPage({ projectId, me }) {
                   <td>{it.message}</td>
                 </tr>
               ))}
+              {issuesLoaded && issues.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="pageTableEmpty">
+                    {statusFilter !== 'all' || environmentFilter
+                      ? 'No issues match these filters.'
+                      : 'No issues yet. Point your SDK at the DSN above to start sending events.'}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         </div>

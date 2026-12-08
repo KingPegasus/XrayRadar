@@ -87,6 +87,8 @@ export function IssueDetailPage({ projectId, fingerprint }) {
   }, [projectId])
 
   const eventFrequency = useMemo(() => {
+    // No chart until data arrives, so loading or a failed request never reads as "no events".
+    if (!eventFrequencyData) return null
     // Use UTC dates to match backend (which returns UTC dates)
     const now = new Date()
     const todayUTC = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()))
@@ -125,7 +127,9 @@ export function IssueDetailPage({ projectId, fingerprint }) {
       <header className="pageHeader" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 6 }}>
-            <h1 className="pageTitle" style={{ margin: 0 }}>Issue</h1>
+            <h1 className="pageTitle issueTitle" style={{ margin: 0 }} title={events[0]?.message || undefined}>
+              {events[0]?.message || 'Issue'}
+            </h1>
             {issueStatus && (
               <IssueStatusBadge
                 status={issueStatus.status || 'open'}
@@ -136,15 +140,12 @@ export function IssueDetailPage({ projectId, fingerprint }) {
             )}
           </div>
           <p className="pageSubtitle">
-            Fingerprint: <code>{fingerprint}</code>
+            Fingerprint: <code title={fingerprint}>{String(fingerprint).slice(0, 12)}{String(fingerprint).length > 12 ? '…' : ''}</code>
             {events.length > 0 && (
               <>
                 {' • '}
-                First seen: {new Date(events[events.length - 1]?.timestamp || Date.now()).toLocaleString()}
-                {' • '}
+                {events[0]?.level ? `${events[0].level} • ` : ''}
                 Last seen: {new Date(events[0]?.timestamp || Date.now()).toLocaleString()}
-                {' • '}
-                Total: {events.length} event{events.length !== 1 ? 's' : ''}
               </>
             )}
           </p>
@@ -227,7 +228,7 @@ export function IssueDetailPage({ projectId, fingerprint }) {
       <section className="pageSection">
         <h2 className="pageSectionTitle">Events</h2>
         <div className="pageCard" style={{ padding: 0, overflow: 'hidden' }}>
-          <table className="pageTable">
+          <table className="pageTable" aria-label="Events">
             <thead>
               <tr>
                 <th>Time</th>

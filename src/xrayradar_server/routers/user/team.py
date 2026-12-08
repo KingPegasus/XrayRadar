@@ -164,6 +164,13 @@ def project_add_member(
 
     if member_user.id == user.id:
         raise HTTPException(status_code=400, detail="Cannot add yourself as a member")
+    # Anyone can register an unverified account for any address; only grant
+    # project data to accounts that have proven they own the email.
+    if not member_user.email_verified:
+        raise HTTPException(
+            status_code=400,
+            detail="That user hasn't verified their email yet. Send them an invite instead.",
+        )
 
     existing = db.execute(
         select(ProjectMember).where(
@@ -440,4 +447,8 @@ def team_accept_invite(
             db.add(ProjectMember(project_id=pid, user_id=user.id))
     invite.used_at = now
     db.add(invite)
+    # The invite link was mailed to this address, so accepting it proves the user owns it.
+    if not user.email_verified:
+        user.email_verified = True
+        user.verification_token = None
     db.commit()

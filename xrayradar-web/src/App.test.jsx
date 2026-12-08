@@ -440,6 +440,20 @@ describe('App', () => {
     }, { timeout: 3000 })
   })
 
+  it('keeps the requested dashboard page in ?next= when redirecting to login', async () => {
+    const { navigate } = await import('./utils/navigation')
+    fetch.mockResolvedValueOnce({ ok: false, status: 401 })
+    Object.defineProperty(window, 'location', {
+      value: { pathname: '/dashboard/projects/1', search: '?environment=prod', href: '/dashboard/projects/1', assign: vi.fn(), replace: vi.fn() },
+      writable: true,
+      configurable: true,
+    })
+    renderApp()
+    await waitFor(() => {
+      expect(navigate).toHaveBeenCalledWith('/login?next=' + encodeURIComponent('/dashboard/projects/1?environment=prod'))
+    }, { timeout: 2000 })
+  })
+
   it('redirects to login when accessing accept-invite without auth', async () => {
     const { navigate } = await import('./utils/navigation')
     fetch.mockResolvedValueOnce({

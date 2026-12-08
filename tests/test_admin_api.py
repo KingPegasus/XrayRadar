@@ -6,12 +6,12 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
-from itsdangerous import URLSafeSerializer
+from itsdangerous import URLSafeTimedSerializer
 
 
 def _make_session_cookie(*, secret: str, email: str) -> str:
-    s = URLSafeSerializer(secret_key=secret, salt="xrayradar-session")
-    return s.dumps({"email": email, "ts": 0})
+    from xrayradar_server import auth as _auth
+    return URLSafeTimedSerializer(secret, salt=_auth._ADMIN_SESSION_SALT).dumps({"email": email})
 
 
 def _set_admin_session(client: TestClient, *, secret: str, email: str) -> None:

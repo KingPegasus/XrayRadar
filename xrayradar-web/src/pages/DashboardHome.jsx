@@ -3,6 +3,21 @@ import { fetchJson } from '../utils/api'
 import { Link } from '../components/Link'
 import { EventFrequencyChart } from '../components/EventFrequencyChart'
 
+function TrendCard({ label, vs, trend, trendClass }) {
+  const isNew = (trend.previous ?? 0) === 0 && (trend.current ?? 0) > 0
+  return (
+    <div className="dashboardTrendCard" title={`${trend.current ?? 0} errors vs ${trend.previous ?? 0} in the ${vs}`}>
+      <span className="dashboardTrendLabel">{label}</span>
+      <span className={`dashboardTrendValue ${trendClass(trend.direction)}`}>
+        {trend.direction === 'up' && '↑ '}
+        {trend.direction === 'down' && '↓ '}
+        {isNew ? 'New' : `${trend.percent_change > 0 ? '+' : ''}${trend.percent_change}%`}
+      </span>
+      <span className="dashboardTrendVs">vs {vs}</span>
+    </div>
+  )
+}
+
 export function DashboardHome({ me }) {
   const [stats, setStats] = useState(null)
   const [loading, setLoading] = useState(true)
@@ -104,26 +119,8 @@ export function DashboardHome({ me }) {
             </div>
 
             <div className="dashboardTrendRow">
-              {stats.trend_7d && (
-                <div className="dashboardTrendCard">
-                  <span className="dashboardTrendLabel">7d trend</span>
-                  <span className={`dashboardTrendValue ${trendClass(stats.trend_7d.direction)}`}>
-                    {stats.trend_7d.direction === 'up' && '↑ '}
-                    {stats.trend_7d.direction === 'down' && '↓ '}
-                    {stats.trend_7d.percent_change > 0 ? '+' : ''}{stats.trend_7d.percent_change}%
-                  </span>
-                </div>
-              )}
-              {stats.trend_30d && (
-                <div className="dashboardTrendCard">
-                  <span className="dashboardTrendLabel">30d trend</span>
-                  <span className={`dashboardTrendValue ${trendClass(stats.trend_30d.direction)}`}>
-                    {stats.trend_30d.direction === 'up' && '↑ '}
-                    {stats.trend_30d.direction === 'down' && '↓ '}
-                    {stats.trend_30d.percent_change > 0 ? '+' : ''}{stats.trend_30d.percent_change}%
-                  </span>
-                </div>
-              )}
+              {stats.trend_7d && <TrendCard label="7d trend" vs="previous 7 days" trend={stats.trend_7d} trendClass={trendClass} />}
+              {stats.trend_30d && <TrendCard label="30d trend" vs="previous 30 days" trend={stats.trend_30d} trendClass={trendClass} />}
             </div>
 
             {trendDailyForChart && trendDailyForChart.data.length > 0 && (

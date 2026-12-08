@@ -3,13 +3,20 @@ import '../styles/dashboard.css'
 import { Link } from './Link'
 import { Logo } from './Logo'
 import { EmailVerificationBanner } from './EmailVerificationBanner'
+import { usePathname } from '../hooks/usePathname'
 
 export function DashboardLayout({ me, onLogout, children }) {
   const [logoError, setLogoError] = useState(false)
+  const pathname = usePathname()
+  // Overview matches only /dashboard; other sections also match their sub-pages.
+  const navProps = (to) => {
+    const active = to === '/dashboard' ? pathname === to : pathname === to || pathname.startsWith(`${to}/`)
+    return { to, 'aria-current': active ? 'page' : undefined, className: active ? 'navActive' : undefined }
+  }
   return (
     <>
       <EmailVerificationBanner me={me} />
-      <header className="nav">
+      <header className="nav dashboardShell">
         <div className="container navInner">
           <Link className="brand" to="/" aria-label="XrayRadar, home">
             {!logoError && (
@@ -20,11 +27,11 @@ export function DashboardLayout({ me, onLogout, children }) {
             {logoError && <span className="brand-text">XrayRadar</span>}
           </Link>
           <nav className="navLinks" aria-label="Primary">
-            <Link to="/dashboard">Overview</Link>
-            <Link to="/dashboard/projects">Projects</Link>
-            <Link to="/dashboard/tokens">Tokens</Link>
-            {(me?.plan === 'Teams' || me?.plan === 'Teams Pro') && <Link to="/dashboard/team">Team</Link>}
-            <Link to="/dashboard/settings">Settings</Link>
+            <Link {...navProps('/dashboard')}>Overview</Link>
+            <Link {...navProps('/dashboard/projects')}>Projects</Link>
+            <Link {...navProps('/dashboard/tokens')}>Tokens</Link>
+            {(me?.plan === 'Teams' || me?.plan === 'Teams Pro') && <Link {...navProps('/dashboard/team')}>Team</Link>}
+            <Link {...navProps('/dashboard/settings')}>Settings</Link>
             {me?.plan && (
               <span
                 className="badge"
