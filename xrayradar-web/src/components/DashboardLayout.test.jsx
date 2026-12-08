@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import { DashboardLayout } from './DashboardLayout'
 
 vi.mock('./Link', () => ({
-  Link: ({ to, children, className }) => <a href={to} className={className}>{children}</a>,
+  Link: ({ to, children, className, ...rest }) => <a href={to} className={className} {...rest}>{children}</a>,
 }))
 
 vi.mock('./Logo', () => ({
@@ -101,5 +101,16 @@ describe('DashboardLayout', () => {
     const signOutButton = screen.getByRole('button', { name: /Sign out/i })
     await user.click(signOutButton)
     expect(onLogout).toHaveBeenCalledTimes(1)
+  })
+
+  it('marks the current section in the nav', () => {
+    window.location.pathname = '/dashboard/projects/5'
+    render(
+      <DashboardLayout me={{ email: 'a@b.c', plan: 'Free' }} onLogout={vi.fn()}>
+        <div />
+      </DashboardLayout>
+    )
+    expect(screen.getByText('Projects')).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByText('Overview')).not.toHaveAttribute('aria-current')
   })
 })

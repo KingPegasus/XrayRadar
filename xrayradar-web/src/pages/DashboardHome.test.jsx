@@ -192,4 +192,17 @@ describe('DashboardHome', () => {
     expect(trendSection).toHaveTextContent('10')
     expect(trendSection).toHaveTextContent('↑')
   })
+
+  it('shows "New" instead of a percentage when the previous period had no errors', async () => {
+    vi.mocked(fetchJson).mockResolvedValueOnce({
+      ...emptyStats,
+      totals: { last_24h: 7, last_7d: 7, last_30d: 7 },
+      trend_7d: { current: 7, previous: 0, percent_change: 100, direction: 'up' },
+      trend_30d: { current: 7, previous: 2, percent_change: 250, direction: 'up' },
+    })
+    render(<DashboardHome me={{ email: 'a@b.c' }} />)
+    await waitFor(() => expect(screen.getByText(/↑ New/)).toBeInTheDocument())
+    expect(screen.getByText(/↑ \+250%/)).toBeInTheDocument()
+    expect(screen.getByText('vs previous 7 days')).toBeInTheDocument()
+  })
 })

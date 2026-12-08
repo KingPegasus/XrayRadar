@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
-from itsdangerous import URLSafeSerializer
+from itsdangerous import URLSafeTimedSerializer
 from sqlalchemy import select
 
 # Set a default test database URL before any imports that might use db.py
@@ -77,13 +77,14 @@ def _dispose_db_engine():
         pass
 
 
-def _make_session_cookie(*, secret: str, email: str) -> str:
-    s = URLSafeSerializer(secret_key=secret, salt="xrayradar-session")
-    return s.dumps({"email": email.strip().lower(), "ts": int(datetime.now(timezone.utc).timestamp())})
+def _make_session_cookie(*, secret: str, email: str, password_hash: str | None = None) -> str:
+    from xrayradar_server import auth as _auth
+    s = URLSafeTimedSerializer(secret, salt=_auth._USER_SESSION_SALT)
+    return s.dumps({"email": email.strip().lower(), "pv": _auth.password_version(password_hash)})
 
 
-def _set_user_session(client: TestClient, *, secret: str, email: str) -> None:
-    cookie = _make_session_cookie(secret=secret, email=email)
+def _set_user_session(client: TestClient, *, secret: str, email: str, password_hash: str | None = None) -> None:
+    cookie = _make_session_cookie(secret=secret, email=email, password_hash=password_hash)
     client.cookies.set("xrayradar_user_session", cookie, domain="localhost", path="/")
 
 
@@ -143,6 +144,8 @@ def app_and_client_with_user(database_url, monkeypatch, request):
             db.query(models.AlertScheduleState).delete()
         if hasattr(models, "EmailJob"):
             db.query(models.EmailJob).delete()
+        if hasattr(models, "ProjectMemberEnvironment"):
+            db.query(models.ProjectMemberEnvironment).delete()
         if hasattr(models, "ProjectMember"):
             db.query(models.ProjectMember).delete()
         if hasattr(models, "TeamInvite"):
@@ -224,6 +227,8 @@ def app_and_client_with_unverified_user(database_url, monkeypatch, request):
             db.query(models.AlertScheduleState).delete()
         if hasattr(models, "EmailJob"):
             db.query(models.EmailJob).delete()
+        if hasattr(models, "ProjectMemberEnvironment"):
+            db.query(models.ProjectMemberEnvironment).delete()
         if hasattr(models, "ProjectMember"):
             db.query(models.ProjectMember).delete()
         if hasattr(models, "TeamInvite"):

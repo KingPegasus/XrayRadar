@@ -2,6 +2,7 @@ import { useState, useCallback, useEffect } from 'react'
 import { fetchJson } from '../utils/api'
 import { navigate } from '../utils/navigation'
 import { UsageWidget } from '../components/UsageWidget'
+import { ProjectDsn } from '../components/ProjectDsn'
 
 export function ProjectsPage({ me }) {
   const [projects, setProjects] = useState(undefined) // undefined until load; (projects || []) in render handles it
@@ -72,8 +73,9 @@ export function ProjectsPage({ me }) {
       <form onSubmit={create} className="pageForm">
         <div className="pageFormRow">
           <div style={{ flex: 1, minWidth: 240 }}>
-            <label className="fieldLabel">New project name</label>
+            <label className="fieldLabel" htmlFor="new-project-name">New project name</label>
             <input
+              id="new-project-name"
               className="fieldInput"
               style={{ marginTop: 6 }}
               value={name}
@@ -103,19 +105,34 @@ export function ProjectsPage({ me }) {
               onClick={() => navigate(`/dashboard/projects/${p.id}`)}
             >
               <div className="pageCardTitle" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                {p.name}
+                {/* The name is the keyboard/screen-reader link; the whole card stays clickable by mouse. */}
+                <a
+                  className="pageCardLink"
+                  href={`/dashboard/projects/${p.id}`}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+                    e.preventDefault()
+                    navigate(`/dashboard/projects/${p.id}`)
+                  }}
+                >
+                  {p.name}
+                </a>
                 {p.is_owner === false && (
                   <span className="badge" style={{ fontSize: 10, padding: '2px 6px', background: 'rgba(255,255,255,0.1)' }}>
                     Member
                   </span>
                 )}
               </div>
-              <div className="pageCardText">
-                Project ID: <code>{p.id}</code>
+              <div className="pageCardText" onClick={(e) => e.stopPropagation()}>
+                <ProjectDsn projectId={p.id} compact />
               </div>
             </div>
           ))}
         </div>
+        {Array.isArray(projects) && projects.length === 0 && (
+          <p className="pageCardText">No projects yet. Create one above to get a DSN.</p>
+        )}
       </section>
     </div>
   )

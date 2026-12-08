@@ -188,8 +188,9 @@ export function TokensPage({ me }) {
           <h3 style={{ fontSize: 16, fontWeight: 700, marginBottom: 10 }}>Request a new token</h3>
           <form onSubmit={createRequest} style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             <div>
-              <label className="fieldLabel">Token name</label>
+              <label className="fieldLabel" htmlFor="tokens-token-name">Token name</label>
               <input
+                id="tokens-token-name"
                 className="fieldInput"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
@@ -198,8 +199,9 @@ export function TokensPage({ me }) {
               />
             </div>
             <div>
-              <label className="fieldLabel">Note (optional)</label>
+              <label className="fieldLabel" htmlFor="tokens-note-optional">Note (optional)</label>
               <textarea
+                id="tokens-note-optional"
                 className="fieldInput"
                 value={note}
                 onChange={(e) => setNote(e.target.value)}

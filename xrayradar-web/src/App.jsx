@@ -1,22 +1,23 @@
-import { useState, useEffect, useCallback, lazy, Suspense } from 'react'
+import { useState, useEffect, useCallback, Suspense } from 'react'
+import { lazyNamed } from './utils/lazyPage'
 import { usePathname } from './hooks/usePathname'
 import { navigate } from './utils/navigation'
 import { fetchMe } from './utils/api'
 import { useSeo } from './hooks/useSeo'
 import { isKnownPath } from '../seo.config.js'
 
-const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })))
-const LandingPage = lazy(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })))
-const PrivacyPolicyPage = lazy(() => import('./pages/PrivacyPolicyPage').then((m) => ({ default: m.PrivacyPolicyPage })))
-const TermsOfServicePage = lazy(() => import('./pages/TermsOfServicePage').then((m) => ({ default: m.TermsOfServicePage })))
-const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage').then((m) => ({ default: m.VerifyEmailPage })))
-const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage').then((m) => ({ default: m.ForgotPasswordPage })))
-const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then((m) => ({ default: m.ResetPasswordPage })))
-const AcceptInvitePage = lazy(() => import('./pages/AcceptInvitePage').then((m) => ({ default: m.AcceptInvitePage })))
-const DashboardLayout = lazy(() => import('./components/DashboardLayout').then((m) => ({ default: m.DashboardLayout })))
-const DashboardRouter = lazy(() => import('./routes/DashboardRouter').then((m) => ({ default: m.DashboardRouter })))
-const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })))
-const SignupModal = lazy(() => import('./components/SignupModal').then((m) => ({ default: m.SignupModal })))
+const LoginPage = lazyNamed(() => import('./pages/LoginPage'), 'LoginPage')
+const LandingPage = lazyNamed(() => import('./pages/LandingPage'), 'LandingPage')
+const PrivacyPolicyPage = lazyNamed(() => import('./pages/PrivacyPolicyPage'), 'PrivacyPolicyPage')
+const TermsOfServicePage = lazyNamed(() => import('./pages/TermsOfServicePage'), 'TermsOfServicePage')
+const VerifyEmailPage = lazyNamed(() => import('./pages/VerifyEmailPage'), 'VerifyEmailPage')
+const ForgotPasswordPage = lazyNamed(() => import('./pages/ForgotPasswordPage'), 'ForgotPasswordPage')
+const ResetPasswordPage = lazyNamed(() => import('./pages/ResetPasswordPage'), 'ResetPasswordPage')
+const AcceptInvitePage = lazyNamed(() => import('./pages/AcceptInvitePage'), 'AcceptInvitePage')
+const DashboardLayout = lazyNamed(() => import('./components/DashboardLayout'), 'DashboardLayout')
+const DashboardRouter = lazyNamed(() => import('./routes/DashboardRouter'), 'DashboardRouter')
+const NotFoundPage = lazyNamed(() => import('./pages/NotFoundPage'), 'NotFoundPage')
+const SignupModal = lazyNamed(() => import('./components/SignupModal'), 'SignupModal')
 
 export default function App() {
   const path = usePathname()
@@ -84,7 +85,11 @@ export default function App() {
   // Redirect to login when on dashboard but not authenticated (e.g. after full-page load)
   const isDashboard = path === '/dashboard' || path.startsWith('/dashboard/')
   useEffect(() => {
-    if (isDashboard && meLoaded && !me) navigate('/login')
+    if (isDashboard && meLoaded && !me) {
+      // Keep the requested page so signing in returns to it.
+      const next = window.location.pathname + (window.location.search || '')
+      navigate(next === '/dashboard' ? '/login' : '/login?next=' + encodeURIComponent(next))
+    }
   }, [isDashboard, meLoaded, me])
 
   const doLogout = async () => {

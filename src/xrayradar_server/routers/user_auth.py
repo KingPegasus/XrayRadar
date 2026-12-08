@@ -6,7 +6,16 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from ..auth import cookie_secure, get_session_serializer, hash_password, unauthorized, verify_password
+from ..auth import (
+    ADMIN_SESSION_COOKIE,
+    USER_SESSION_COOKIE,
+    USER_SESSION_MAX_AGE,
+    cookie_secure,
+    hash_password,
+    make_user_session_cookie,
+    unauthorized,
+    verify_password_or_dummy,
+)
 from ..constants import MAX_SIGNUPS_PER_DAY, RATE_LIMIT_AUTH, RATE_LIMIT_SIGNUP, RESEND_API_KEY as DEFAULT_RESEND_API_KEY, RESEND_FROM_EMAIL as DEFAULT_RESEND_FROM_EMAIL, XRAYRADAR_BASE_URL as DEFAULT_XRAYRADAR_BASE_URL
 from ..db import get_db, SessionLocal
 from ..email_templates import render_password_reset_email, render_verification_email
@@ -61,18 +70,14 @@ def _get_user_id_by_email(db: Session, email: str) -> int | None:
 
 def _set_session_cookie(response: Response, user: User) -> None:
     """Set the session cookie so the user is logged in."""
-    s = get_session_serializer()
-    session_cookie = s.dumps(
-        {"email": user.email, "ts": int(datetime.now(timezone.utc).timestamp())}
-    )
     response.set_cookie(
-        "xrayradar_user_session",
-        session_cookie,
+        USER_SESSION_COOKIE,
+        make_user_session_cookie(email=user.email, password_hash=user.password_hash),
         httponly=True,
         samesite="lax",
         secure=cookie_secure(),
         path="/",
-        max_age=60 * 60 * 24 * 30,
+        max_age=USER_SESSION_MAX_AGE,
     )
 
 
@@ -179,8 +184,8 @@ def _enqueue_admin_new_user_email(db: Session, *, email: str, plan: str, user_id
 
 @router.post("/auth/logout")
 def logout(_: Request, response: Response) -> dict:
-    response.delete_cookie("xrayradar_session", path="/")
-    response.delete_cookie("xrayradar_user_session", path="/")
+    response.delete_cookie(ADMIN_SESSION_COOKIE, path="/")
+    response.delete_cookie(USER_SESSION_COOKIE, path="/")
     return {"ok": True}
 
 
@@ -230,19 +235,7 @@ def signup(
     _enqueue_admin_new_user_email(db, email=email, plan=plan, user_id=row.id)
     background_tasks.add_task(process_pending_email_jobs)
 
-    s = get_session_serializer()
-    session_cookie = s.dumps(
-        {"email": row.email, "ts": int(datetime.now(timezone.utc).timestamp())}
-    )
-    response.set_cookie(
-        "xrayradar_user_session",
-        session_cookie,
-        httponly=True,
-        samesite="lax",
-        secure=cookie_secure(),
-        path="/",
-        max_age=60 * 60 * 24 * 30,
-    )
+    _set_session_cookie(response, row)
 
     return UserOut(
         id=row.id,
@@ -277,9 +270,7 @@ def login(
         raise HTTPException(status_code=400, detail="Invalid email")
 
     row = db.execute(select(User).where(User.email == email)).scalars().first()
-    if row is None:
-        raise unauthorized("Invalid credentials")
-    if not verify_password(payload.password, row.password_hash):
+    if not verify_password_or_dummy(payload.password, row.password_hash if row else None):
         raise unauthorized("Invalid credentials")
 
     row.last_login_at = datetime.now(timezone.utc).replace(tzinfo=None)

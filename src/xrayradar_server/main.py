@@ -1,7 +1,6 @@
 import asyncio
 import contextlib
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
 import logging
 import os
 import secrets
@@ -13,18 +12,24 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.openapi.docs import get_redoc_html, get_swagger_ui_html
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
-from itsdangerous import BadSignature
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
 from .db import init_db
 from .rate_limit import limiter
+from .request_limits import IngestSizeLimitMiddleware
 from .admin_ui import render_admin_ui
 from .auth import (
+    ADMIN_SESSION_COOKIE,
+    ADMIN_SESSION_MAX_AGE,
+    OAUTH_STATE_COOKIE,
+    OAUTH_STATE_MAX_AGE,
     cookie_secure,
     get_session_email,
-    get_session_serializer,
+    load_oauth_state,
+    make_admin_session_cookie,
+    make_oauth_state_cookie,
     parse_admin_allowlist,
 )
 from .constants import GITHUB_OAUTH_ACCESS_TOKEN_URL
@@ -77,7 +82,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(
     title="XrayRadar",
-    version="0.23.0",
+    version="1.0.0",
     lifespan=lifespan,
     docs_url=None,  # Disable default docs
     redoc_url=None,  # Disable default redoc
@@ -87,6 +92,8 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+# Added first so it runs innermost: its 413 still passes through CORS and the security headers.
+app.add_middleware(IngestSizeLimitMiddleware)
 app.add_middleware(SlowAPIMiddleware)
 # CORS so browser apps (e.g. React) on other origins can POST to /api/{project_id}/store/
 app.add_middleware(
@@ -96,6 +103,27 @@ app.add_middleware(
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["*"],
 )
+
+
+
+_SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Content-Security-Policy": "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+
+
+@app.middleware("http")
+async def security_middleware(request: Request, call_next):
+    response = await call_next(request)
+    for name, value in _SECURITY_HEADERS.items():
+        response.headers.setdefault(name, value)
+    if cookie_secure():
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
 
 # Register web static files and root route, but not catch-all yet
 register_web(app, register_catch_all=False)
@@ -115,9 +143,7 @@ def github_login() -> RedirectResponse:
             status_code=500, detail="GitHub OAuth is not configured")
 
     state = secrets.token_urlsafe(24)
-    s = get_session_serializer()
-    state_cookie = s.dumps(
-        {"state": state, "ts": int(datetime.now(timezone.utc).timestamp())})
+    state_cookie = make_oauth_state_cookie(state)
 
     params = {
         "client_id": client_id,
@@ -128,13 +154,13 @@ def github_login() -> RedirectResponse:
     url = "https://github.com/login/oauth/authorize?" + urlencode(params)
     resp = RedirectResponse(url=url, status_code=302)
     resp.set_cookie(
-        "xrayradar_oauth_state",
+        OAUTH_STATE_COOKIE,
         state_cookie,
         httponly=True,
         samesite="lax",
         secure=cookie_secure(),
         path="/",
-        max_age=600,
+        max_age=OAUTH_STATE_MAX_AGE,
     )
     return resp
 
@@ -144,19 +170,15 @@ def github_callback(request: Request, code: str | None = None, state: str | None
     if not code or not state:
         raise HTTPException(status_code=400, detail="Missing code/state")
 
-    s = get_session_serializer()
-    raw_cookie = (request.cookies.get("xrayradar_oauth_state") or "").strip()
+    raw_cookie = (request.cookies.get(OAUTH_STATE_COOKIE) or "").strip()
     if not raw_cookie:
         raise HTTPException(
             status_code=400, detail="Missing oauth state cookie")
-    try:
-        cookie_payload = s.loads(raw_cookie)
-    except BadSignature:
+    expected_state = load_oauth_state(raw_cookie)
+    if not expected_state:
         raise HTTPException(
             status_code=400, detail="Invalid oauth state cookie")
-    expected_state = (cookie_payload.get("state") if isinstance(
-        cookie_payload, dict) else None) or ""
-    if expected_state != state:
+    if not secrets.compare_digest(expected_state.encode("utf-8"), state.encode("utf-8")):
         raise HTTPException(status_code=400, detail="Invalid oauth state")
 
     client_id = (os.getenv("XRAYRADAR_GITHUB_CLIENT_ID") or "").strip()
@@ -216,20 +238,18 @@ def github_callback(request: Request, code: str | None = None, state: str | None
 
     allowlist = parse_admin_allowlist()
     if not allowlist or email not in allowlist:
-        raise HTTPException(status_code=403, detail=f"Not allowed for {email}")
+        raise HTTPException(status_code=403, detail="This GitHub account is not an admin")
 
-    session_cookie = s.dumps(
-        {"email": email, "ts": int(datetime.now(timezone.utc).timestamp())})
     resp = RedirectResponse(url="/admin", status_code=302)
-    resp.delete_cookie("xrayradar_oauth_state", path="/")
+    resp.delete_cookie(OAUTH_STATE_COOKIE, path="/")
     resp.set_cookie(
-        "xrayradar_session",
-        session_cookie,
+        ADMIN_SESSION_COOKIE,
+        make_admin_session_cookie(email),
         httponly=True,
         samesite="lax",
         secure=cookie_secure(),
         path="/",
-        max_age=60 * 60 * 12,
+        max_age=ADMIN_SESSION_MAX_AGE,
     )
     return resp
 

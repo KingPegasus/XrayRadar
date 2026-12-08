@@ -1,8 +1,10 @@
 from datetime import datetime
-from typing import Any, Optional
+from typing import Annotated, Any, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StringConstraints
+
+Fingerprint = Annotated[str, StringConstraints(min_length=1, max_length=64)]
 
 
 class ProjectCreate(BaseModel):
@@ -209,14 +211,14 @@ class UserTokenOut(BaseModel):
 class IssueStatusUpdate(BaseModel):
     status: str = Field(min_length=1, max_length=32)  # "open", "in_progress", "resolved", "ignored"
     resolved_release: Optional[str] = Field(default=None, max_length=64)
-    notes: Optional[str] = None
+    notes: Optional[str] = Field(default=None, max_length=10000)
 
 
 class BulkIssueStatusUpdate(BaseModel):
-    fingerprints: list[str]
+    fingerprints: list[Fingerprint] = Field(max_length=500)
     status: str = Field(min_length=1, max_length=32)
     resolved_release: Optional[str] = Field(default=None, max_length=64)
-    notes: Optional[str] = None
+    notes: Optional[str] = Field(default=None, max_length=10000)
 
 
 class IssueStatusOut(BaseModel):

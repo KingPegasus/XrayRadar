@@ -375,15 +375,16 @@ def test_is_session_admin_empty_allowlist():
 
 def test_admin_me_with_session_admin(app_and_client, monkeypatch):
     """Test admin_me with session-based admin."""
-    from itsdangerous import URLSafeSerializer
+    from itsdangerous import URLSafeTimedSerializer
+    from xrayradar_server import auth as _auth
     
     _, client = app_and_client
     monkeypatch.setenv("XRAYRADAR_SESSION_SECRET", "secret")
     monkeypatch.setenv("XRAYRADAR_ADMIN_EMAILS", "admin@example.com")
     
     # Set admin session
-    s = URLSafeSerializer(secret_key="secret", salt="xrayradar-session")
-    cookie = s.dumps({"email": "admin@example.com", "ts": 0})
+    s = URLSafeTimedSerializer("secret", salt=_auth._ADMIN_SESSION_SALT)
+    cookie = s.dumps({"email": "admin@example.com"})
     client.cookies.set("xrayradar_session", cookie)
     
     # admin_me endpoint should return email

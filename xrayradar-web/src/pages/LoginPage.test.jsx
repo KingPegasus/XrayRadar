@@ -331,3 +331,15 @@ describe('LoginPage', () => {
     expect(submitButton).toBeDisabled()
   })
 })
+
+describe('safeReturnPath', () => {
+  it('allows same-site paths and rejects off-site redirects', async () => {
+    const { safeReturnPath } = await import('./LoginPage')
+    expect(safeReturnPath('/dashboard/projects/1?environment=prod')).toBe('/dashboard/projects/1?environment=prod')
+    expect(safeReturnPath(null)).toBe('/dashboard')
+    expect(safeReturnPath('https://evil.example')).toBe('/dashboard')
+    expect(safeReturnPath('//evil.example')).toBe('/dashboard')
+    expect(safeReturnPath('/\\evil.example')).toBe('/dashboard')
+    expect(safeReturnPath('/\tevil')).toBe('/dashboard')
+  })
+})

@@ -298,3 +298,21 @@ describe('ProjectsPage', () => {
     })
   })
 })
+
+describe('ProjectsPage project cards', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('exposes each project as a real link and keeps the Copy DSN button outside it', async () => {
+    api.fetchJson
+      .mockResolvedValueOnce([{ id: 7, name: 'Shop' }])
+      .mockResolvedValueOnce({ current_count: 0, limit: 1000, plan: 'Free', is_exceeded: false, is_near_limit: false })
+    render(<ProjectsPage me={{ email: 'a@example.com' }} />)
+    const link = await screen.findByRole('link', { name: 'Shop' })
+    expect(link).toHaveAttribute('href', '/dashboard/projects/7')
+    expect(link.querySelector('button')).toBeNull()
+    await userEvent.click(link)
+    expect(navigation.navigate).toHaveBeenCalledWith('/dashboard/projects/7')
+  })
+})

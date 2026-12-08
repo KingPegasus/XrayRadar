@@ -110,7 +110,7 @@ describe('ProjectIssuesPage', () => {
 
     expect(screen.getByText(/Another error/i)).toBeInTheDocument()
     // Check that table contains both issues with their counts
-    const table = screen.getByRole('table')
+    const table = screen.getByRole('table', { name: 'Issues' })
     expect(table.textContent).toContain('5')
     expect(table.textContent).toContain('2')
     expect(table.textContent).toContain('error')
@@ -132,9 +132,11 @@ describe('ProjectIssuesPage', () => {
     // Table headers should still be present
     expect(screen.getByText(/First seen/i)).toBeInTheDocument()
     expect(screen.getByText(/Last seen/i)).toBeInTheDocument()
-    expect(screen.getByText(/Count/i)).toBeInTheDocument()
-    expect(screen.getByText(/Level/i)).toBeInTheDocument()
-    expect(screen.getByText(/Message/i)).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: /Count/i })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: /Level/i })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: /Message/i })).toBeInTheDocument()
+    expect(await screen.findByText(/No issues yet/i)).toBeInTheDocument()
+    expect(screen.getByText(/\/123$/)).toBeInTheDocument() // DSN shown
   })
 
   it('handles null response from API', async () => {
@@ -722,5 +724,45 @@ describe('ProjectIssuesPage', () => {
     const row = screen.getByText('M1').closest('tr')
     const statusTd = row.querySelector('td:nth-child(2)')
     fireEvent.click(statusTd)
+  })
+
+  it('ignores a slow unfiltered issues reply that arrives after the filtered one', async () => {
+    let releaseAll
+    const slowAll = new Promise((resolve) => { releaseAll = resolve })
+    const row = (fp, message) => ({ fingerprint: fp, first_seen: '2024-01-01T00:00:00Z', last_seen: '2024-01-01T00:00:00Z', count: 1, level: 'error', message })
+    fetchJson.mockImplementation((url) => {
+      if (url === '/api/user/projects') return Promise.resolve(defaultProjects)
+      if (url.includes('/environments')) return Promise.resolve([{ environment: 'production', count: 1 }])
+      if (url.includes('/events/frequency')) return Promise.resolve({ frequency: {}, total: 0 })
+      if (url.includes('/issues?environment=production')) return Promise.resolve([row('p', 'Production only')])
+      if (url.includes('/issues')) return slowAll
+      return Promise.resolve([])
+    })
+
+    render(<ProjectIssuesPage projectId="123" />)
+    const select = await screen.findByLabelText(/Environment/i)
+    await screen.findByRole('option', { name: 'production' })
+    fireEvent.change(select, { target: { value: 'production' } })
+    expect(await screen.findByText('Production only')).toBeInTheDocument()
+
+    releaseAll([row('a', 'From every environment')])
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.queryByText('From every environment')).not.toBeInTheDocument()
+    expect(screen.getByText('Production only')).toBeInTheDocument()
+    fetchJson.mockReset()
+  })
+})
+
+describe('ProjectIssuesPage frequency chart', () => {
+  it('shows no "No events" message while the frequency request is pending or failed', async () => {
+    const api = await import('../utils/api')
+    api.fetchJson.mockImplementation((url) => {
+      if (url.includes('/events/frequency')) return Promise.reject(new Error('boom'))
+      if (url === '/api/user/projects') return Promise.resolve(defaultProjects)
+      return Promise.resolve([])
+    })
+    render(<ProjectIssuesPage projectId="123" me={{}} />)
+    await screen.findByText(/No issues (yet|match)/)
+    expect(screen.queryByText('No events in this period')).not.toBeInTheDocument()
   })
 })

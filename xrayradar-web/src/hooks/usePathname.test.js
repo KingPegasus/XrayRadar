@@ -97,3 +97,16 @@ describe('usePathname trailing slash', () => {
     expect(result.current).toBe('/privacy')
   })
 })
+
+describe('usePathname with query strings', () => {
+  it('ignores the query and hash of a navigate() target', async () => {
+    const { renderHook, act } = await import('@testing-library/react')
+    const { usePathname } = await import('./usePathname')
+    const { NAVIGATE_EVENT } = await import('../utils/navigation')
+    const { result } = renderHook(() => usePathname())
+    act(() => {
+      window.dispatchEvent(new CustomEvent(NAVIGATE_EVENT, { detail: { path: '/login?next=%2Fdashboard#x' } }))
+    })
+    expect(result.current).toBe('/login')
+  })
+})

@@ -435,15 +435,17 @@ def test_dashboard_stats_direct_call_covers_branches():
     def execute_result(statement):
         call_n[0] += 1
         n = call_n[0]
-        if n <= 8:
+        if n == 1:
+            return _make_mock_result([])  # environment-restricted memberships (none)
+        if n <= 9:
             return _make_mock_result([], 0)  # counts and prev_7d, prev_30d
-        if n == 9:
-            return _make_mock_result(top_agg_rows)  # top_agg
         if n == 10:
+            return _make_mock_result(top_agg_rows)  # top_agg
+        if n == 11:
             s = _make_mock_result([])
             s.scalars = lambda: type("S", (), {"first": lambda *a: "err msg"})()
             return s  # latest message for (proj_id, "fp_a", 2); fp=None row skipped so only one
-        if n == 11:
+        if n == 12:
             return _make_mock_result(daily_rows)  # daily_q
         return _make_mock_result([], 0)
 

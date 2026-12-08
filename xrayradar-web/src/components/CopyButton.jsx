@@ -1,5 +1,25 @@
 import { useState, useCallback } from 'react'
 
+/** Copy via a temporary textarea for contexts where the async Clipboard API is unavailable or denied. */
+function legacyCopy(text) {
+  if (typeof document === 'undefined' || typeof document.execCommand !== 'function') return false
+  const ta = document.createElement('textarea')
+  ta.value = text
+  ta.setAttribute('readonly', '')
+  ta.style.position = 'fixed'
+  ta.style.opacity = '0'
+  document.body.appendChild(ta)
+  ta.select()
+  let ok = false
+  try {
+    ok = document.execCommand('copy')
+  } catch {
+    ok = false
+  }
+  document.body.removeChild(ta)
+  return ok
+}
+
 /**
  * Reusable icon-only copy button. Copies given text to clipboard and shows
  * check icon for 2s on success. Optional onError called when clipboard fails.
@@ -16,16 +36,24 @@ export function CopyButton({
 
   const handleCopy = useCallback(() => {
     if (textToCopy == null || textToCopy === '') return
-    navigator.clipboard.writeText(String(textToCopy)).then(
-      () => {
-        setCopied(true)
-        setTimeout(() => setCopied(false), 2000)
-      },
-      () => {
-        setCopied(false)
-        onError?.()
+    const text = String(textToCopy)
+    const done = () => {
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    }
+    const fail = () => {
+      if (legacyCopy(text)) {
+        done()
+        return
       }
-    )
+      setCopied(false)
+      onError?.()
+    }
+    if (!navigator.clipboard?.writeText) {
+      fail()
+      return
+    }
+    navigator.clipboard.writeText(text).then(done, fail)
   }, [textToCopy, onError])
 
   const label = copied ? 'Copied' : ariaLabel

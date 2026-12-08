@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from sqlalchemy import or_, select
+from sqlalchemy import and_, false, or_, select
 from sqlalchemy.orm import Session
 
 from fastapi import HTTPException
 
-from ...models import Project, ProjectMember, ProjectMemberEnvironment, Token, User
+from ...models import Event, Project, ProjectMember, ProjectMemberEnvironment, Token, User
 
 
 def require_owned_project(db: Session, *, user: User, project_id: int) -> Project:
@@ -111,3 +111,35 @@ def validate_requested_environments(
         return
     if not requested_envs.issubset(allowed_envs):
         raise HTTPException(status_code=404, detail="Project not found")
+
+
+def user_event_visibility_filter(db: Session, user: User):
+    """SQL condition on Event selecting only events this user may see: every event
+    in owned projects and unrestricted memberships, and only the allowed
+    environments where the owner restricted the membership."""
+    restricted: dict[int, set[str]] = {}
+    for pid, env in db.execute(
+        select(ProjectMemberEnvironment.project_id, ProjectMemberEnvironment.environment)
+        .join(
+            ProjectMember,
+            and_(
+                ProjectMember.project_id == ProjectMemberEnvironment.project_id,
+                ProjectMember.user_id == ProjectMemberEnvironment.user_id,
+            ),
+        )
+        .join(Project, Project.id == ProjectMemberEnvironment.project_id)
+        .where(ProjectMemberEnvironment.user_id == user.id)
+        .where(Project.owner_user_id != user.id)
+    ).all():
+        if env:
+            restricted.setdefault(pid, set()).add(env)
+
+    accessible = user_accessible_project_ids_subq(user.id)
+    unrestricted = Event.project_id.in_(accessible)
+    if restricted:
+        unrestricted = unrestricted & Event.project_id.not_in(list(restricted))
+    clauses = [unrestricted] + [
+        and_(Event.project_id == pid, Event.environment.in_(sorted(envs)))
+        for pid, envs in restricted.items()
+    ]
+    return or_(*clauses) if clauses else false()

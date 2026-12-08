@@ -105,8 +105,9 @@ export function ResetPasswordPage() {
 
           <form onSubmit={submit} className="pageForm">
             <div>
-              <label className="fieldLabel">New password</label>
+              <label className="fieldLabel" htmlFor="resetpassword-new-password">New password</label>
               <input
+                id="resetpassword-new-password"
                 className="fieldInput"
                 style={{ marginTop: 6 }}
                 type="password"
@@ -117,8 +118,9 @@ export function ResetPasswordPage() {
               />
             </div>
             <div>
-              <label className="fieldLabel">Confirm password</label>
+              <label className="fieldLabel" htmlFor="resetpassword-confirm-password">Confirm password</label>
               <input
+                id="resetpassword-confirm-password"
                 className="fieldInput"
                 style={{ marginTop: 6 }}
                 type="password"

@@ -111,8 +111,9 @@ export function SignupModal({ open, plan, onClose }) {
           </div>
         ) : (
           <form onSubmit={submit} style={{ marginTop: 14 }}>
-            <label className="fieldLabel">Email</label>
+            <label className="fieldLabel" htmlFor="signup-email">Email</label>
             <input
+              id="signup-email"
               className="fieldInput"
               value={email}
               onChange={(e) => setEmail(e.target.value)}

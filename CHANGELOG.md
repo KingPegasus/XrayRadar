@@ -5,6 +5,51 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-06
+
+### Security
+
+- **Admin takeover fixed (critical).** User and admin sessions were signed with the same key, salt and payload, so a user who signed up (unverified) with an allowlisted admin email could reuse their user cookie as the admin cookie. User sessions, admin sessions and the GitHub OAuth state cookie now each use their own salt.
+- Sessions now expire on the server side (user 30 days, admin 12 hours, OAuth state 10 minutes), and user sessions are bound to the password hash, so a password change or reset signs out every existing session. **Everyone has to sign in again once after upgrading.**
+- Rate limiting no longer trusts the client-controlled left end of `X-Forwarded-For`; it uses the entry added by the outermost trusted proxy, and ignores the header when the request comes from a public address (no proxy in front). New setting `XRAYRADAR_TRUSTED_PROXY_HOPS` (default `1`; `0` when the app is exposed directly, which the Docker image needs because it runs uvicorn with `--forwarded-allow-ips='*'`).
+- Project members restricted to certain environments can no longer read other environments' events by event id, or see them in dashboard totals, trends and top errors.
+- Owners can only add verified accounts as project members directly (prevents email squatting); unverified users should be invited. Accepting an invite verifies the email, since the link was sent to that address.
+- Event payloads larger than `XRAYRADAR_MAX_EVENT_BYTES` (default 1 MB) are rejected with 413, including chunked uploads without `Content-Length`.
+- Security headers on every response (`X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, a CSP with `frame-ancestors 'none'`; HSTS when cookies are secure).
+- Admin UI escapes the signed-in email; login spends the same time for unknown emails; the OAuth callback no longer echoes rejected emails and compares state in constant time.
+- Bulk issue status input is bounded (≤500 fingerprints of ≤64 chars; notes ≤10,000 chars).
+- Sign-in no longer follows off-site `?next=` targets such as `//evil.example` (open redirect); only same-site paths are allowed.
+- Review notes, including open recommendations: `docs/reviews/2026-12-06-usability-and-security-review.md`.
+
+### Added
+
+- Project DSN with a copy button on the project page (with a link to Tokens) and on each project card. Copy falls back to `execCommand` when the Clipboard API is unavailable.
+- Empty states for the issues table ("No issues yet", "No issues match these filters") and the projects list.
+- Active section highlighted in the dashboard navigation (`aria-current="page"`).
+
+### Changed
+
+- **Version**
+  - Bumped application version to **1.0.0** in `pyproject.toml`, FastAPI app metadata, and `xrayradar-web/package.json`.
+- **Event frequency chart** redesigned: y-axis with clean ticks and gridlines, weekly date labels anchored on today that are never truncated, no marks on zero days, a "No events in this period" message, hover and keyboard (arrow keys) tooltips, peak-per-day summary, and a screen-reader data table.
+- Dashboard trend cards show "New" instead of "+100%" when the previous period had no errors, and name the comparison period.
+- Issue page heading is the error message; the fingerprint is shortened (full value on hover). Removed "First seen" and "Total", which were computed from only the latest 50 events.
+- Issue rows and project cards can be opened with the keyboard; form labels are linked to their inputs on sign-in, password, signup, team and token forms.
+- Dashboard header wraps on small screens instead of widening the page; the issues table scrolls horizontally within its card.
+- **Packages**
+  - Python: fastapi 0.165.2, uvicorn 0.56.0, SQLAlchemy 2.1.10, pydantic 2.14.4, httpx 0.29.0, resend 2.57.0, uvloop 0.24.0 (+ transitive updates in `uv.lock`).
+  - Web: vite 8.4.2, @vitejs/plugin-react 6.3.1, vitest / @vitest/ui / @vitest/coverage-v8 5.1.2, jsdom 31.0.1, @testing-library/jest-dom 8.0.0 (major), @testing-library/user-event 14.6.14.
+
+### Fixed
+
+- Opening a dashboard link while signed out now returns to that page after sign-in (`/login?next=…`); previously it always landed on Overview.
+- `/login?next=…` (also used by the team-invite flow) showed "Page not found" after a client-side redirect, because routing matched on the path including its query string.
+- The issues list could show unfiltered results with an environment selected: a slower, out-of-date response overwrote the filtered one. Stale responses are now ignored and the filter from the URL is applied on the first request.
+- Tabs left open across a deploy failed to load lazily loaded screens (missing chunk files); the page now reloads once to pick up the new build.
+- Sign out stays visible on small screens instead of sitting at the end of the scrolling nav.
+- Bulk issue status update failed (500) or set the wrong "reopened" flag when a fingerprint had no status yet.
+- Test fixtures now clear `ProjectMemberEnvironment` rows between tests.
+
 ## [0.23.0] - 2026-11-09
 
 ### Fixed

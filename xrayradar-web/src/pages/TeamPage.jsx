@@ -141,8 +141,9 @@ export function TeamPage({ me }) {
         <form onSubmit={sendInvite} className="pageForm">
           <div className="pageFormRow">
             <div style={{ flex: 1, minWidth: 200 }}>
-              <label className="fieldLabel">Email</label>
+              <label className="fieldLabel" htmlFor="team-email">Email</label>
               <input
+                id="team-email"
                 className="fieldInput"
                 type="email"
                 value={inviteEmail}
@@ -178,8 +179,9 @@ export function TeamPage({ me }) {
         <form onSubmit={addMemberToProject} className="pageForm">
           <div className="pageFormRow" style={{ flexWrap: 'wrap', gap: 12 }}>
             <div style={{ minWidth: 180 }}>
-              <label className="fieldLabel">Project</label>
+              <label className="fieldLabel" htmlFor="team-project">Project</label>
               <select
+                id="team-project"
                 className="fieldInput"
                 value={addMemberProjectId}
                 onChange={(e) => setAddMemberProjectId(e.target.value)}
@@ -192,8 +194,9 @@ export function TeamPage({ me }) {
               </select>
             </div>
             <div style={{ minWidth: 220 }}>
-              <label className="fieldLabel">Email</label>
+              <label className="fieldLabel" htmlFor="team-email-2">Email</label>
               <input
+                id="team-email-2"
                 className="fieldInput"
                 type="email"
                 value={addMemberEmail}

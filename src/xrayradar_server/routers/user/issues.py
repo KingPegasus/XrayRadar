@@ -351,8 +351,12 @@ def user_get_event(
     db: Session = Depends(get_db),
 ):
     require_project_access(db, user=user, project_id=project_id)
+    allowed_envs = get_allowed_environments(db, user=user, project_id=project_id)
     row = db.get(Event, event_id)
     if row is None or row.project_id != project_id:
+        raise HTTPException(status_code=404, detail="Not found")
+    # Members restricted to some environments must not read other environments' events by id.
+    if allowed_envs is not None and row.environment not in allowed_envs:
         raise HTTPException(status_code=404, detail="Not found")
     return {
         "id": str(row.id),
@@ -449,6 +453,7 @@ def user_bulk_update_issue_status(
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     
     for fingerprint in payload.fingerprints:
+        prev_status = None
         issue_status = db.get(IssueStatus, (project_id, fingerprint))
         if issue_status is None:
             issue_status = IssueStatus(
